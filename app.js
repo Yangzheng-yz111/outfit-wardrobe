@@ -235,16 +235,44 @@ function initModal() {
 }
 
 function setPhotoPreview(file) {
-  if (!file.type.startsWith("image/")) return;
-  state.photoBlob = file;
-  const reader = new FileReader();
-  reader.onload = (e) => {
-    const img = $("#photo-preview");
-    img.hidden = false;
-    img.src = e.target.result;
-    $("#photo-placeholder").style.display = "none";
+  // 用 Image + canvas 统一转 JPEG，兼容 iPad 相册的 HEIC 等格式，并压缩体积
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    try {
+      const canvas = document.createElement("canvas");
+      const maxDim = 1200;
+      let w = img.naturalWidth || img.width;
+      let h = img.naturalHeight || img.height;
+      if (w > h && w > maxDim) { h = Math.round(h * maxDim / w); w = maxDim; }
+      else if (h > maxDim) { w = Math.round(w * maxDim / h); h = maxDim; }
+      canvas.width = w; canvas.height = h;
+      canvas.getContext("2d").drawImage(img, 0, 0, w, h);
+      canvas.toBlob((blob) => {
+        if (blob) state.photoBlob = blob;
+        $("#photo-preview").hidden = false;
+        $("#photo-preview").src = canvas.toDataURL("image/jpeg", 0.85);
+        $("#photo-placeholder").style.display = "none";
+        URL.revokeObjectURL(url);
+      }, "image/jpeg", 0.85);
+    } catch (err) {
+      fallback();
+    }
   };
-  reader.readAsDataURL(file);
+  img.onerror = () => fallback();
+  img.src = url;
+
+  function fallback() {
+    state.photoBlob = file;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      $("#photo-preview").hidden = false;
+      $("#photo-preview").src = e.target.result;
+      $("#photo-placeholder").style.display = "none";
+    };
+    reader.readAsDataURL(file);
+    URL.revokeObjectURL(url);
+  }
 }
 
 function getChips(containerSel) {
