@@ -1,7 +1,10 @@
-// ===== 我的衣橱 app.js =====
-// 数据：localStorage（结构）+ IndexedDB（照片 blob）
+// ===== 我的衣橱 app.js（云同步版）=====
+// 数据存 Supabase（Postgres 表 + Storage 照片桶），Mac/iPad 访问同一云端，自动同步
 
 /* ================= 常量 ================= */
+const SUPABASE_URL = "https://kjeqrtpnpxkebbqepmzc.supabase.co";
+const SUPABASE_ANON = "sb_publishable_Odx1NULhDHSM4qFSGKVRww_2iuV9KIM";
+
 const CATEGORIES = ["上装", "下装", "外套", "连衣裙", "鞋", "包", "配饰"];
 const COLORS = [
   "黑色", "白色", "灰色", "米色", "棕色", "卡其", "藏青",
@@ -16,73 +19,61 @@ const COLOR_HEX = {
 const SEASONS = ["春", "夏", "秋", "冬"];
 const OCCASIONS = ["日常", "工作", "正式", "运动", "居家"];
 
-/* ================= IndexedDB（照片） ================= */
-const DB_NAME = "wardrobe-db";
-const DB_STORE = "photos";
-let _dbPromise = null;
-
-function openDB() {
-  if (_dbPromise) return _dbPromise;
-  _dbPromise = new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
-    req.onupgradeneeded = (e) => {
-      const db = e.target.result;
-      if (!db.objectStoreNames.contains(DB_STORE)) {
-        db.createObjectStore(DB_STORE);
-      }
-    };
-    req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error);
+/* ================= Supabase API ================= */
+function api(path, opts = {}) {
+  return fetch(SUPABASE_URL + path, {
+    ...opts,
+    headers: {
+      "apikey": SUPABASE_ANON,
+      "Authorization": "Bearer " + SUPABASE_ANON,
+      ...(opts.headers || {}),
+    },
   });
-  return _dbPromise;
 }
-
-function photoPut(id, blob) {
-  return openDB().then((db) => new Promise((res, rej) => {
-    const tx = db.transaction(DB_STORE, "readwrite");
-    tx.objectStore(DB_STORE).put(blob, id);
-    tx.oncomplete = () => res();
-    tx.onerror = () => rej(tx.error);
-  }));
+function photoUrl(id) {
+  return `${SUPABASE_URL}/storage/v1/object/public/photos/${id}`;
 }
-function photoGet(id) {
-  return openDB().then((db) => new Promise((res, rej) => {
-    const tx = db.transaction(DB_STORE, "readonly");
-    const rq = tx.objectStore(DB_STORE).get(id);
-    rq.onsuccess = () => res(rq.result || null);
-    rq.onerror = () => rej(rq.error);
-  }));
+async function loadTable(table) {
+  const res = await api(`/rest/v1/${table}?select=id,data&order=updated_at.asc`);
+  if (!res.ok) throw new Error(`${table} 加载失败: ${res.status}`);
+  const rows = await res.json();
+  return rows.map((r) => r.data);
 }
-function photoDel(id) {
-  return openDB().then((db) => new Promise((res, rej) => {
-    const tx = db.transaction(DB_STORE, "readwrite");
-    tx.objectStore(DB_STORE).delete(id);
-    tx.oncomplete = () => res();
-    tx.onerror = () => rej(tx.error);
-  }));
+async function dbUpsert(table, id, data) {
+  const res = await api(`/rest/v1/${table}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Prefer": "resolution=merge-duplicates" },
+    body: JSON.stringify({ id, data, updated_at: new Date().toISOString() }),
+  });
+  if (!res.ok) throw new Error(`保存失败: ${res.status}`);
 }
-
-/* ================= localStorage（结构数据） ================= */
-const LS = {
-  clothes: "wardrobe_clothes",
-  outfits: "wardrobe_outfits",
-  logs: "wardrobe_logs",
-};
-function load(key, fallback) {
-  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
-  catch { return fallback; }
+async function dbDelete(table, id) {
+  const res = await api(`/rest/v1/${table}?id=eq.${id}`, { method: "DELETE" });
+  if (!res.ok) throw new Error(`删除失败: ${res.status}`);
 }
-function save(key, val) { localStorage.setItem(key, JSON.stringify(val)); }
-function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+async function photoUpload(id, blob) {
+  const res = await api(`/storage/v1/object/photos/${id}`, {
+    method: "POST",
+    headers: { "Content-Type": blob.type || "image/jpeg", "x-upsert": "true" },
+    body: blob,
+  });
+  if (!res.ok) throw new Error(`照片上传失败: ${res.status}`);
+}
+async function photoRemove(id) {
+  await api(`/storage/v1/object/photos/${id}`, { method: "DELETE" });
+}
 
 /* ================= 状态 ================= */
 let state = {
-  clothes: load(LS.clothes, []),
-  outfits: load(LS.outfits, []),
-  logs: load(LS.logs, []),
+  clothes: [],
+  outfits: [],
+  logs: [],
   editingId: null,
-  photoBlob: null,   // 当前表单待保存的照片 blob（未落库）
+  photoBlob: null,   // 表单待保存的新照片 blob（尚未上传）
 };
+let loaded = false;
+
+function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
 
 /* ================= 工具 ================= */
 const $ = (sel) => document.querySelector(sel);
@@ -90,18 +81,11 @@ const $$ = (sel) => [...document.querySelectorAll(sel)];
 
 function renderThumb(el, photoId, fallbackText) {
   if (photoId) {
-    photoGet(photoId).then((blob) => {
-      if (blob) {
-        const url = URL.createObjectURL(blob);
-        const img = document.createElement("img");
-        img.src = url;
-        img.onload = () => URL.revokeObjectURL(url);
-        el.innerHTML = "";
-        el.appendChild(img);
-      } else {
-        el.textContent = fallbackText || "";
-      }
-    });
+    const img = document.createElement("img");
+    img.src = photoUrl(photoId);
+    img.onerror = () => { el.textContent = fallbackText || ""; };
+    el.innerHTML = "";
+    el.appendChild(img);
   } else {
     el.textContent = fallbackText || "";
   }
@@ -119,11 +103,8 @@ function initTabs() {
     });
   });
 }
-
 function renderCurrent() {
-  const active = $(".panel.active");
-  if (!active) return;
-  const id = active.id;
+  const id = $(".panel.active")?.id;
   if (id === "wardrobe") renderWardrobe();
   else if (id === "outfits") renderOutfits();
   else if (id === "log") renderLog();
@@ -132,16 +113,13 @@ function renderCurrent() {
 
 /* ================= 衣橱 ================= */
 function initFilters() {
-  const catSel = $("#filter-category");
-  catSel.innerHTML = '<option value="">全部分类</option>' +
+  $("#filter-category").innerHTML = '<option value="">全部分类</option>' +
     CATEGORIES.map((c) => `<option>${c}</option>`).join("");
-  const seaSel = $("#filter-season");
-  seaSel.innerHTML = '<option value="">全部季节</option>' +
+  $("#filter-season").innerHTML = '<option value="">全部季节</option>' +
     SEASONS.map((s) => `<option>${s}</option>`).join("");
-  [catSel, seaSel, $("#filter-search")].forEach((el) =>
+  [$("#filter-category"), $("#filter-season"), $("#filter-search")].forEach((el) =>
     el.addEventListener("input", renderWardrobe));
 }
-
 function filteredClothes() {
   const cat = $("#filter-category").value;
   const sea = $("#filter-season").value;
@@ -153,16 +131,13 @@ function filteredClothes() {
     return true;
   });
 }
-
 function renderWardrobe() {
   const list = filteredClothes();
-  const grid = $("#clothes-grid");
-  grid.innerHTML = "";
+  $("#clothes-grid").innerHTML = "";
   $("#clothes-count").textContent = `${list.length} / ${state.clothes.length} 件`;
   $("#empty-wardrobe").hidden = state.clothes.length > 0;
-  list.forEach((c) => grid.appendChild(clothesCard(c)));
+  list.forEach((c) => $("#clothes-grid").appendChild(clothesCard(c)));
 }
-
 function clothesCard(c) {
   const div = document.createElement("div");
   div.className = "clothes-card";
@@ -174,11 +149,7 @@ function clothesCard(c) {
       <div class="dots"></div>
     </div>`;
   const thumb = div.querySelector(".thumb");
-  if (c.photoId) {
-    renderThumb(thumb, c.photoId, c.category);
-  } else {
-    thumb.textContent = c.category;
-  }
+  renderThumb(thumb, c.photoId, c.category);
   const dots = div.querySelector(".dots");
   (c.colors || []).forEach((col) => {
     const d = document.createElement("span");
@@ -190,7 +161,6 @@ function clothesCard(c) {
   div.addEventListener("click", () => openModal(c.id));
   return div;
 }
-
 function esc(s) {
   return String(s ?? "").replace(/[&<>"']/g, (m) =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
@@ -198,17 +168,12 @@ function esc(s) {
 
 /* ================= 表单弹窗 ================= */
 function initModal() {
-  // 分类下拉
   $("#f-category").innerHTML = CATEGORIES.map((c) => `<option>${c}</option>`).join("");
-  // 颜色 chips
   $("#f-colors").innerHTML = COLORS.map((c) =>
     `<span class="chip" data-val="${c}"><span class="swatch" style="background:${COLOR_HEX[c]}"></span>${c}</span>`).join("");
-  // 季节 chips
   $("#f-seasons").innerHTML = SEASONS.map((s) => `<span class="chip" data-val="${s}">${s}</span>`).join("");
-  // 场合 chips
   $("#f-occasions").innerHTML = OCCASIONS.map((o) => `<span class="chip" data-val="${o}">${o}</span>`).join("");
 
-  // chips 点击切换
   $$("#f-colors .chip, #f-seasons .chip, #f-occasions .chip").forEach((chip) => {
     chip.addEventListener("click", () => chip.classList.toggle("on"));
   });
@@ -231,11 +196,12 @@ function initModal() {
   $("#modal-close").addEventListener("click", closeModal);
   $("#modal-cancel").addEventListener("click", closeModal);
   $("#modal-save").addEventListener("click", saveClothes);
+  $("#modal-delete").addEventListener("click", deleteClothes);
   $("#modal").addEventListener("click", (e) => { if (e.target === $("#modal")) closeModal(); });
 }
 
 function setPhotoPreview(file) {
-  // 用 Image + canvas 统一转 JPEG，兼容 iPad 相册的 HEIC 等格式，并压缩体积
+  // Image + canvas 统一转 JPEG，兼容 iPad HEIC 并压缩
   const url = URL.createObjectURL(file);
   const img = new Image();
   img.onload = () => {
@@ -255,9 +221,7 @@ function setPhotoPreview(file) {
         $("#photo-placeholder").style.display = "none";
         URL.revokeObjectURL(url);
       }, "image/jpeg", 0.85);
-    } catch (err) {
-      fallback();
-    }
+    } catch (err) { fallback(); }
   };
   img.onerror = () => fallback();
   img.src = url;
@@ -275,15 +239,17 @@ function setPhotoPreview(file) {
   }
 }
 
-function getChips(containerSel) {
-  return $$(containerSel + " .chip.on").map((c) => c.dataset.val);
+function getChips(sel) { return $$(sel + " .chip.on").map((c) => c.dataset.val); }
+function setChip(id, val, on) {
+  const chip = $(`#${id} .chip[data-val="${val}"]`);
+  if (chip) chip.classList.toggle("on", on);
 }
 
 function openModal(clothesId) {
   state.editingId = clothesId;
   state.photoBlob = null;
   $("#modal-title").textContent = clothesId ? "编辑衣服" : "添加衣服";
-  // 重置
+  $("#modal-delete").style.display = clothesId ? "" : "none";
   $("#f-name").value = "";
   $("#f-price").value = "";
   $("#f-purchase").value = "";
@@ -306,26 +272,15 @@ function openModal(clothesId) {
       (c.seasons || []).forEach((v) => setChip("f-seasons", v, true));
       (c.occasions || []).forEach((v) => setChip("f-occasions", v, true));
       if (c.photoId) {
-        photoGet(c.photoId).then((blob) => {
-          if (blob) {
-            const url = URL.createObjectURL(blob);
-            $("#photo-preview").hidden = false;
-            $("#photo-preview").src = url;
-            $("#photo-placeholder").style.display = "none";
-          }
-        });
+        $("#photo-preview").hidden = false;
+        $("#photo-preview").src = photoUrl(c.photoId);
+        $("#photo-placeholder").style.display = "none";
       }
     }
   }
   $("#modal").hidden = false;
   $("#f-name").focus();
 }
-
-function setChip(containerId, val, on) {
-  const chip = $(`#${containerId} .chip[data-val="${val}"]`);
-  if (chip) chip.classList.toggle("on", on);
-}
-
 function closeModal() {
   $("#modal").hidden = true;
   state.editingId = null;
@@ -349,26 +304,45 @@ async function saveClothes() {
     photoId = old ? old.photoId : null;
   }
 
-  // 新照片落库
-  if (state.photoBlob) {
-    if (photoId) await photoDel(photoId);
-    photoId = uid();
-    await photoPut(photoId, state.photoBlob);
+  try {
+    if (state.photoBlob) {
+      const newPhotoId = uid();
+      await photoUpload(newPhotoId, state.photoBlob);
+      if (photoId && photoId !== newPhotoId) await photoRemove(photoId).catch(() => {});
+      photoId = newPhotoId;
+    }
+    let item;
+    if (state.editingId) {
+      const i = state.clothes.findIndex((x) => x.id === state.editingId);
+      const prev = state.clothes[i];
+      item = { ...prev, name, category, colors, seasons, occasions, price, purchaseDate, note, photoId };
+      state.clothes[i] = item;
+    } else {
+      item = { id: uid(), name, category, colors, seasons, occasions, price, purchaseDate, note, photoId, createdAt: Date.now() };
+      state.clothes.push(item);
+    }
+    await dbUpsert("clothes", item.id, item);
+    closeModal();
+    renderWardrobe();
+  } catch (err) {
+    alert("保存失败：" + err.message);
   }
+}
 
-  if (state.editingId) {
-    const i = state.clothes.findIndex((x) => x.id === state.editingId);
-    const prev = state.clothes[i];
-    state.clothes[i] = { ...prev, name, category, colors, seasons, occasions, price, purchaseDate, note, photoId };
-  } else {
-    state.clothes.push({
-      id: uid(), name, category, colors, seasons, occasions,
-      price, purchaseDate, note, photoId, createdAt: Date.now(),
-    });
+async function deleteClothes() {
+  const id = state.editingId;
+  if (!id) return;
+  if (!confirm("确定删除这件衣服？")) return;
+  const c = state.clothes.find((x) => x.id === id);
+  try {
+    await dbDelete("clothes", id);
+    if (c && c.photoId) await photoRemove(c.photoId).catch(() => {});
+    state.clothes = state.clothes.filter((x) => x.id !== id);
+    closeModal();
+    renderWardrobe();
+  } catch (err) {
+    alert("删除失败：" + err.message);
   }
-  save(LS.clothes, state.clothes);
-  closeModal();
-  renderWardrobe();
 }
 
 /* ================= 搭配 ================= */
@@ -379,14 +353,11 @@ function initOutfits() {
     SEASONS.map((s) => `<option>${s}</option>`).join("");
   $("#generate-btn").addEventListener("click", generateOutfit);
 }
-
 function renderOutfits() {
-  const list = $("#outfits-list");
-  list.innerHTML = "";
+  $("#outfits-list").innerHTML = "";
   $("#empty-outfits").hidden = state.outfits.length > 0;
-  state.outfits.forEach((o) => list.appendChild(outfitCard(o)));
+  state.outfits.forEach((o) => $("#outfits-list").appendChild(outfitCard(o)));
 }
-
 function generateOutfit() {
   const occ = $("#outfit-occasion").value;
   const sea = $("#outfit-season").value;
@@ -396,35 +367,23 @@ function generateOutfit() {
     return true;
   });
   if (pool.length === 0) { alert("没有符合条件的衣服，先录入或放宽筛选"); return; }
-
   const byCat = {};
   pool.forEach((c) => { (byCat[c.category] = byCat[c.category] || []).push(c); });
-
-  // 基础组合：上装 + 下装/连衣裙 + 鞋，可选外套
   const tops = byCat["上装"] || [];
   const bottoms = byCat["下装"] || [];
   const dresses = byCat["连衣裙"] || [];
   const shoes = byCat["鞋"] || [];
-  const outer = byCat["外套"] || [];
-
   const combos = [];
-  if (dresses.length && shoes.length) {
-    dresses.forEach((d) => shoes.forEach((s) => combos.push([d, s])));
-  }
-  if (tops.length && bottoms.length && shoes.length) {
-    tops.forEach((t) => bottoms.forEach((b) => shoes.forEach((s) => combos.push([t, b, s]))));
-  }
+  if (dresses.length && shoes.length) dresses.forEach((d) => shoes.forEach((s) => combos.push([d, s])));
+  if (tops.length && bottoms.length && shoes.length) tops.forEach((t) => bottoms.forEach((b) => shoes.forEach((s) => combos.push([t, b, s]))));
   if (combos.length === 0) { alert("需要至少「上装+下装+鞋」或「连衣裙+鞋」才能自动搭配"); return; }
 
-  // 颜色协调过滤：全部中性色，或含至少一个彩色但避免红绿/蓝橙冲突？简单做：优先同色系或中性色
-  const scored = combos.map((items) => {
-    const cols = items.flatMap((c) => c.colors || []);
-    const neutral = ["黑色", "白色", "灰色", "米色", "卡其", "藏青"];
-    const neutrals = cols.filter((c) => neutral.includes(c)).length;
-    return { items, score: neutrals };
-  });
+  const neutral = ["黑色", "白色", "灰色", "米色", "卡其", "藏青"];
+  const scored = combos.map((items) => ({
+    items,
+    score: items.flatMap((c) => c.colors || []).filter((c) => neutral.includes(c)).length,
+  }));
   scored.sort((a, b) => b.score - a.score);
-  // 随机取 4 套（中性色多的靠前）
   const picked = [];
   const seen = new Set();
   for (const s of scored) {
@@ -436,26 +395,27 @@ function generateOutfit() {
   }
   if (picked.length === 0) { alert("没有可生成的搭配"); return; }
 
-  picked.forEach((items, i) => {
-    state.outfits.unshift({
-      id: uid(), name: `自动搭配 ${new Date().toLocaleDateString()} #${state.outfits.length + i + 1}`,
-      clothingIds: items.map((x) => x.id), createdAt: Date.now(), timesWorn: 0, note: "",
-    });
-  });
-  save(LS.outfits, state.outfits);
-  renderOutfits();
+  (async () => {
+    try {
+      for (const items of picked) {
+        const o = {
+          id: uid(), name: `自动搭配 ${new Date().toLocaleDateString()} #${state.outfits.length + 1}`,
+          clothingIds: items.map((x) => x.id), createdAt: Date.now(), timesWorn: 0, note: "",
+        };
+        state.outfits.unshift(o);
+        await dbUpsert("outfits", o.id, o);
+      }
+      renderOutfits();
+    } catch (err) { alert("生成失败：" + err.message); }
+  })();
 }
-
 function outfitCard(o) {
   const div = document.createElement("div");
   div.className = "outfit-card";
   const items = o.clothingIds.map((id) => state.clothes.find((c) => c.id === id)).filter(Boolean);
   const cats = [...new Set(items.map((c) => c.category))].join(" / ");
   div.innerHTML = `
-    <div class="head">
-      <span class="nm">${esc(o.name)}</span>
-      <span class="tag">${cats} · 穿过 ${o.timesWorn} 次</span>
-    </div>
+    <div class="head"><span class="nm">${esc(o.name)}</span><span class="tag">${cats} · 穿过 ${o.timesWorn} 次</span></div>
     <div class="outfit-thumbs"></div>
     <div class="foot">
       <button class="btn small" data-act="wear">记录今天穿了这套</button>
@@ -469,11 +429,13 @@ function outfitCard(o) {
     thumbs.appendChild(t);
   });
   div.querySelector('[data-act="wear"]').addEventListener("click", () => logOutfit(o.id));
-  div.querySelector('[data-act="del"]').addEventListener("click", () => {
+  div.querySelector('[data-act="del"]').addEventListener("click", async () => {
     if (confirm("删除这套搭配？")) {
-      state.outfits = state.outfits.filter((x) => x.id !== o.id);
-      save(LS.outfits, state.outfits);
-      renderOutfits();
+      try {
+        await dbDelete("outfits", o.id);
+        state.outfits = state.outfits.filter((x) => x.id !== o.id);
+        renderOutfits();
+      } catch (err) { alert("删除失败：" + err.message); }
     }
   });
   return div;
@@ -485,32 +447,26 @@ function initLog() {
   $("#log-add-btn").addEventListener("click", () => {
     const date = $("#log-date").value;
     if (!date) { alert("请选日期"); return; }
-    const picked = prompt(
-      "输入要记录的搭配名称（或留空记最后一套）：\n可先到「搭配」页看，也可直接输衣橱衣服名用「/」分隔，如：白T恤/牛仔裤/运动鞋",
-    );
+    const picked = prompt("输入要记录的搭配（衣橱衣服名，用 / 分隔），如：白T恤/牛仔裤/运动鞋");
     if (picked === null) return;
-    // 简单匹配：按名称找衣服
     const names = picked.split(/[\/,，、]/).map((s) => s.trim()).filter(Boolean);
-    let items = [];
-    if (names.length) {
-      items = names.map((n) => state.clothes.find((c) => c.name.includes(n))).filter(Boolean);
-    }
-    if (items.length === 0) { alert("没匹配到衣服，请在衣橱里先录入或用搭配页"); return; }
-    const outfitId = null; // 自由记录，不挂搭配
-    state.logs.push({ id: uid(), date, outfitId, clothingIds: items.map((x) => x.id), note: "" });
-    save(LS.logs, state.logs);
-    renderLog();
+    const items = names.map((n) => state.clothes.find((c) => c.name.includes(n))).filter(Boolean);
+    if (items.length === 0) { alert("没匹配到衣服，请先在衣橱录入或用搭配页"); return; }
+    const log = { id: uid(), date, outfitId: null, clothingIds: items.map((x) => x.id), note: "" };
+    (async () => {
+      try {
+        state.logs.push(log);
+        await dbUpsert("logs", log.id, log);
+        renderLog();
+      } catch (err) { alert("记录失败：" + err.message); }
+    })();
   });
 }
-
 function renderLog() {
-  const list = $("#log-list");
-  list.innerHTML = "";
+  $("#log-list").innerHTML = "";
   $("#empty-log").hidden = state.logs.length > 0;
-  const sorted = [...state.logs].sort((a, b) => (a.date < b.date ? 1 : -1));
-  sorted.forEach((l) => list.appendChild(logItem(l)));
+  [...state.logs].sort((a, b) => (a.date < b.date ? 1 : -1)).forEach((l) => $("#log-list").appendChild(logItem(l)));
 }
-
 function logItem(l) {
   const div = document.createElement("div");
   div.className = "log-item";
@@ -524,22 +480,28 @@ function logItem(l) {
     renderThumb(t, c.photoId, c.name.slice(0, 3));
     thumbs.appendChild(t);
   });
-  div.querySelector('[data-act="del"]').addEventListener("click", () => {
-    state.logs = state.logs.filter((x) => x.id !== l.id);
-    save(LS.logs, state.logs);
-    renderLog();
+  div.querySelector('[data-act="del"]').addEventListener("click", async () => {
+    try {
+      await dbDelete("logs", l.id);
+      state.logs = state.logs.filter((x) => x.id !== l.id);
+      renderLog();
+    } catch (err) { alert("删除失败：" + err.message); }
   });
   return div;
 }
-
 function logOutfit(outfitId) {
-  const date = new Date().toISOString().slice(0, 10);
   const o = state.outfits.find((x) => x.id === outfitId);
-  if (o) o.timesWorn = (o.timesWorn || 0) + 1;
-  save(LS.outfits, state.outfits);
-  state.logs.push({ id: uid(), date, outfitId, clothingIds: o ? o.clothingIds : [], note: "" });
-  save(LS.logs, state.logs);
-  renderOutfits();
+  if (!o) return;
+  o.timesWorn = (o.timesWorn || 0) + 1;
+  const log = { id: uid(), date: new Date().toISOString().slice(0, 10), outfitId, clothingIds: o.clothingIds, note: "" };
+  (async () => {
+    try {
+      await dbUpsert("outfits", o.id, o);
+      state.logs.push(log);
+      await dbUpsert("logs", log.id, log);
+      renderOutfits();
+    } catch (err) { alert("记录失败：" + err.message); }
+  })();
 }
 
 /* ================= 统计 ================= */
@@ -548,120 +510,78 @@ function renderStats() {
   const clothes = state.clothes;
   $("#empty-stats").hidden = clothes.length > 0;
   if (clothes.length === 0) { box.innerHTML = ""; return; }
-
-  // 每件衣服穿着次数（从 logs）
   const wearCount = {};
-  state.logs.forEach((l) => {
-    (l.clothingIds || []).forEach((id) => { wearCount[id] = (wearCount[id] || 0) + 1; });
-  });
-
-  // 分类分布
+  state.logs.forEach((l) => (l.clothingIds || []).forEach((id) => { wearCount[id] = (wearCount[id] || 0) + 1; }));
   const byCat = {};
   clothes.forEach((c) => { byCat[c.category] = (byCat[c.category] || 0) + 1; });
-  const totalCat = clothes.length;
-
-  // 闲置（从未穿过 或 30天没穿）
   const neverWorn = clothes.filter((c) => !wearCount[c.id]);
-  const idle = clothes.filter((c) => {
-    if (wearCount[c.id]) return false;
-    return true;
-  });
-
-  // 总花费
   const totalSpend = clothes.reduce((s, c) => s + (Number(c.price) || 0), 0);
-
   box.innerHTML = `
     <div class="stats-grid">
-      <div class="stat-card">
-        <h3>总览</h3>
+      <div class="stat-card"><h3>总览</h3>
         <div class="stat-row"><span>衣物总数</span><b>${clothes.length} 件</b></div>
         <div class="stat-row"><span>搭配套数</span><b>${state.outfits.length} 套</b></div>
         <div class="stat-row"><span>穿搭记录</span><b>${state.logs.length} 次</b></div>
         <div class="stat-row"><span>累计花费</span><b>¥${totalSpend.toFixed(0)}</b></div>
       </div>
-      <div class="stat-card">
-        <h3>分类分布</h3>
+      <div class="stat-card"><h3>分类分布</h3>
         ${CATEGORIES.map((cat) => {
           const n = byCat[cat] || 0;
-          const pct = totalCat ? (n / totalCat * 100) : 0;
-          return `<div class="stat-row"><span>${cat}</span>
-            <span class="bar"><i style="width:${pct}%"></i></span><b>${n}</b></div>`;
+          const pct = clothes.length ? (n / clothes.length * 100) : 0;
+          return `<div class="stat-row"><span>${cat}</span><span class="bar"><i style="width:${pct}%"></i></span><b>${n}</b></div>`;
         }).join("")}
       </div>
-      <div class="stat-card">
-        <h3>闲置（从未穿过）</h3>
-        <div class="idle-list">
-          ${neverWorn.length === 0 ? "<p style='color:var(--muted);font-size:13px'>没有闲置，全部穿过 👍</p>" :
-            neverWorn.slice(0, 12).map((c) => `<div class="item"><span>${esc(c.name)}</span><span style="color:var(--muted)">${c.category}</span></div>`).join("") +
-            (neverWorn.length > 12 ? `<div class="item" style="color:var(--muted)">…还有 ${neverWorn.length - 12} 件</div>` : "")}
-        </div>
-      </div>
-      <div class="stat-card">
-        <h3>穿着次数 Top</h3>
-        <div class="idle-list">
-          ${clothes.filter((c) => wearCount[c.id]).sort((a, b) => wearCount[b.id] - wearCount[a.id]).slice(0, 10)
-            .map((c) => `<div class="item"><span>${esc(c.name)}</span><b>${wearCount[c.id]} 次</b></div>`).join("") ||
-            "<p style='color:var(--muted);font-size:13px'>还没有穿搭记录</p>"}
-        </div>
-      </div>
+      <div class="stat-card"><h3>闲置（从未穿过）</h3><div class="idle-list">
+        ${neverWorn.length === 0 ? "<p style='color:var(--muted);font-size:13px'>没有闲置，全部穿过 👍</p>" :
+          neverWorn.slice(0, 12).map((c) => `<div class="item"><span>${esc(c.name)}</span><span style="color:var(--muted)">${c.category}</span></div>`).join("") +
+          (neverWorn.length > 12 ? `<div class="item" style="color:var(--muted)">…还有 ${neverWorn.length - 12} 件</div>` : "")}
+      </div></div>
+      <div class="stat-card"><h3>穿着次数 Top</h3><div class="idle-list">
+        ${clothes.filter((c) => wearCount[c.id]).sort((a, b) => wearCount[b.id] - wearCount[a.id]).slice(0, 10)
+          .map((c) => `<div class="item"><span>${esc(c.name)}</span><b>${wearCount[c.id]} 次</b></div>`).join("") ||
+          "<p style='color:var(--muted);font-size:13px'>还没有穿搭记录</p>"}
+      </div></div>
     </div>`;
 }
 
-/* ================= 备份 ================= */
+/* ================= 备份（云端数据已不丢，备份作额外保险）================= */
 function blobToBase64(blob) {
-  return new Promise((res, rej) => {
-    const r = new FileReader();
-    r.onload = () => res(r.result);
-    r.onerror = rej;
-    r.readAsDataURL(blob);
-  });
+  return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
 }
-
 async function exportBackup() {
-  const ids = new Set();
-  state.clothes.forEach((c) => { if (c.photoId) ids.add(c.photoId); });
   const photos = {};
+  const ids = new Set(state.clothes.map((c) => c.photoId).filter(Boolean));
   for (const id of ids) {
-    const blob = await photoGet(id);
-    if (blob) photos[id] = await blobToBase64(blob);
+    try {
+      const blob = await fetch(photoUrl(id)).then((r) => r.blob());
+      photos[id] = await blobToBase64(blob);
+    } catch {}
   }
-  const data = {
-    clothes: state.clothes, outfits: state.outfits, logs: state.logs, photos,
-  };
-  const json = JSON.stringify(data);
-  const url = URL.createObjectURL(new Blob([json], { type: "application/json" }));
+  const data = { clothes: state.clothes, outfits: state.outfits, logs: state.logs, photos };
+  const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" }));
   const a = document.createElement("a");
-  a.href = url;
-  a.download = `衣橱备份-${new Date().toISOString().slice(0, 10)}.json`;
-  a.click();
+  a.href = url; a.download = `衣橱备份-${new Date().toISOString().slice(0, 10)}.json`; a.click();
   URL.revokeObjectURL(url);
 }
-
 async function importBackup(file) {
-  const r = new FileReader();
-  r.onload = async (e) => {
-    try {
-      const data = JSON.parse(e.target.result);
-      if (!Array.isArray(data.clothes)) throw new Error("备份文件无效");
-      state.clothes = data.clothes;
-      state.outfits = data.outfits || [];
-      state.logs = data.logs || [];
-      save(LS.clothes, state.clothes);
-      save(LS.outfits, state.outfits);
-      save(LS.logs, state.logs);
-      for (const [id, dataUrl] of Object.entries(data.photos || {})) {
-        const blob = await fetch(dataUrl).then((r) => r.blob());
-        await photoPut(id, blob);
+  const text = await file.text();
+  try {
+    const data = JSON.parse(text);
+    if (!Array.isArray(data.clothes)) throw new Error("备份文件无效");
+    for (const c of data.clothes) {
+      await dbUpsert("clothes", c.id, c);
+      if (c.photoId && data.photos && data.photos[c.photoId]) {
+        const blob = await fetch(data.photos[c.photoId]).then((r) => r.blob());
+        await photoUpload(c.photoId, blob);
       }
-      renderWardrobe();
-      alert("导入成功");
-    } catch (err) {
-      alert("导入失败：" + err.message);
     }
-  };
-  r.readAsText(file);
+    for (const o of data.outfits || []) await dbUpsert("outfits", o.id, o);
+    for (const l of data.logs || []) await dbUpsert("logs", l.id, l);
+    await loadAll();
+    renderCurrent();
+    alert("导入成功");
+  } catch (err) { alert("导入失败：" + err.message); }
 }
-
 function initBackup() {
   $("#export-btn").addEventListener("click", exportBackup);
   $("#import-btn").addEventListener("click", () => $("#import-input").click());
@@ -671,20 +591,29 @@ function initBackup() {
 }
 
 /* ================= 启动 ================= */
-function boot() {
+async function loadAll() {
+  try {
+    const [c, o, l] = await Promise.all([
+      loadTable("clothes"), loadTable("outfits"), loadTable("logs"),
+    ]);
+    state.clothes = c; state.outfits = o; state.logs = l;
+    loaded = true;
+  } catch (err) {
+    alert("加载失败：" + err.message + "。请检查网络后刷新。");
+  }
+}
+async function boot() {
   initTabs();
   initFilters();
   initModal();
   initOutfits();
   initLog();
   initBackup();
+  await loadAll();
   renderWardrobe();
 }
 document.addEventListener("DOMContentLoaded", boot);
 
-// 注册 service worker（离线缓存，部署后生效）
 if ("serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
-  });
+  window.addEventListener("load", () => { navigator.serviceWorker.register("./sw.js").catch(() => {}); });
 }
