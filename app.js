@@ -213,10 +213,9 @@ function initModal() {
     chip.addEventListener("click", () => chip.classList.toggle("on"));
   });
 
-  // 照片上传（点击 + 拖入）
+  // 照片上传（点击：label 默认行为触发透明覆盖的 input；拖入：桌面端用）
   const drop = $("#photo-drop");
   const input = $("#photo-input");
-  drop.addEventListener("click", () => input.click());
   input.addEventListener("change", () => {
     if (input.files && input.files[0]) setPhotoPreview(input.files[0]);
   });

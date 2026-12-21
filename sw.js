@@ -1,5 +1,5 @@
 // 我的衣橱 service worker：缓存静态资源，支持离线打开
-const CACHE = "wardrobe-v1";
+const CACHE = "wardrobe-v2";
 const ASSETS = [
   "./",
   "./index.html",
@@ -24,7 +24,14 @@ self.addEventListener("activate", (e) => {
 
 self.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET") return;
+  // 网络优先：先拿最新，成功则更新缓存；断网才回退缓存
   e.respondWith(
-    caches.match(e.request).then((cached) => cached || fetch(e.request))
+    fetch(e.request)
+      .then((res) => {
+        const clone = res.clone();
+        caches.open(CACHE).then((c) => c.put(e.request, clone));
+        return res;
+      })
+      .catch(() => caches.match(e.request))
   );
 });
