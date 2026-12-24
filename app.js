@@ -117,20 +117,39 @@ function renderCurrent() {
 }
 
 /* ================= 衣橱 ================= */
+function updateFilterSubcategory(cat) {
+  const subs = SUBCATEGORIES[cat];
+  const sel = $("#filter-subcategory");
+  if (subs && subs.length) {
+    sel.innerHTML = '<option value="">全部子类</option>' +
+      subs.map((s) => `<option>${s}</option>`).join("");
+    sel.value = "";
+    sel.hidden = false;
+  } else {
+    sel.value = "";
+    sel.hidden = true;
+  }
+}
 function initFilters() {
   $("#filter-category").innerHTML = '<option value="">全部分类</option>' +
     CATEGORIES.map((c) => `<option>${c}</option>`).join("");
   $("#filter-season").innerHTML = '<option value="">全部季节</option>' +
     SEASONS.map((s) => `<option>${s}</option>`).join("");
-  [$("#filter-category"), $("#filter-season"), $("#filter-search")].forEach((el) =>
-    el.addEventListener("input", renderWardrobe));
+  $("#filter-category").addEventListener("change", () => {
+    updateFilterSubcategory($("#filter-category").value);
+    renderWardrobe();
+  });
+  $("#filter-season").addEventListener("change", renderWardrobe);
+  $("#filter-search").addEventListener("input", renderWardrobe);
 }
 function filteredClothes() {
   const cat = $("#filter-category").value;
+  const sub = $("#filter-subcategory").value;
   const sea = $("#filter-season").value;
   const q = $("#filter-search").value.trim().toLowerCase();
   return state.clothes.filter((c) => {
     if (cat && c.category !== cat) return false;
+    if (sub && c.subcategory !== sub) return false;
     if (sea && !(c.seasons || []).includes(sea)) return false;
     if (q && !c.name.toLowerCase().includes(q)) return false;
     return true;
