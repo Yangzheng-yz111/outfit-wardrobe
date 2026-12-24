@@ -6,6 +6,9 @@ const SUPABASE_URL = "https://kjeqrtpnpxkebbqepmzc.supabase.co";
 const SUPABASE_ANON = "sb_publishable_Odx1NULhDHSM4qFSGKVRww_2iuV9KIM";
 
 const CATEGORIES = ["上装", "下装", "外套", "连衣裙", "鞋", "包", "配饰"];
+const SUBCATEGORIES = {
+  "配饰": ["项链", "戒指", "耳环", "围巾", "帽子", "腰带", "眼镜", "手链", "手套"],
+};
 const COLORS = [
   "黑色", "白色", "灰色", "米色", "棕色", "卡其", "藏青",
   "蓝色", "红色", "粉色", "橙色", "黄色", "绿色", "紫色",
@@ -95,11 +98,9 @@ function renderThumb(el, photoId, fallbackText) {
 function initTabs() {
   $$(".tab").forEach((btn) => {
     btn.addEventListener("click", () => {
-      $$(".tab").forEach((b) => { b.classList.remove("active"); b.removeAttribute("aria-current"); });
+      $$(".tab").forEach((b) => b.classList.remove("active"));
       $$(".panel").forEach((p) => p.classList.remove("active"));
       btn.classList.add("active");
-      btn.setAttribute("aria-current", "page");
-      window.scrollTo(0, 0);
       $("#" + btn.dataset.tab).classList.add("active");
       renderCurrent();
     });
@@ -147,7 +148,7 @@ function clothesCard(c) {
     <div class="thumb"></div>
     <div class="info">
       <div class="name">${esc(c.name)}</div>
-      <div class="meta">${esc(c.category)} · ${(c.seasons || []).join("/") || "—"}</div>
+      <div class="meta">${esc(c.category)}${c.subcategory ? " · " + esc(c.subcategory) : ""} · ${(c.seasons || []).join("/") || "—"}</div>
       <div class="dots"></div>
     </div>`;
   const thumb = div.querySelector(".thumb");
@@ -169,8 +170,23 @@ function esc(s) {
 }
 
 /* ================= 表单弹窗 ================= */
+function updateSubcategoryField(cat, sub) {
+  const subs = SUBCATEGORIES[cat];
+  const field = $("#subcategory-field");
+  if (subs && subs.length) {
+    $("#f-subcategory").innerHTML = '<option value="">（不限）</option>' +
+      subs.map((s) => `<option>${s}</option>`).join("");
+    $("#f-subcategory").value = sub || "";
+    field.hidden = false;
+  } else {
+    $("#f-subcategory").value = "";
+    field.hidden = true;
+  }
+}
 function initModal() {
   $("#f-category").innerHTML = CATEGORIES.map((c) => `<option>${c}</option>`).join("");
+  $("#f-category").addEventListener("change", () =>
+    updateSubcategoryField($("#f-category").value, ""));
   $("#f-colors").innerHTML = COLORS.map((c) =>
     `<span class="chip" data-val="${c}"><span class="swatch" style="background:${COLOR_HEX[c]}"></span>${c}</span>`).join("");
   $("#f-seasons").innerHTML = SEASONS.map((s) => `<span class="chip" data-val="${s}">${s}</span>`).join("");
@@ -261,12 +277,14 @@ function openModal(clothesId) {
   $("#photo-placeholder").style.display = "";
   $("#photo-input").value = "";
   $$(".modal .chip").forEach((c) => c.classList.remove("on"));
+  updateSubcategoryField($("#f-category").value, "");
 
   if (clothesId) {
     const c = state.clothes.find((x) => x.id === clothesId);
     if (c) {
       $("#f-name").value = c.name;
       $("#f-category").value = c.category;
+      updateSubcategoryField(c.category, c.subcategory || "");
       $("#f-price").value = c.price ?? "";
       $("#f-purchase").value = c.purchaseDate ?? "";
       $("#f-note").value = c.note ?? "";
@@ -293,6 +311,7 @@ async function saveClothes() {
   const name = $("#f-name").value.trim();
   if (!name) { alert("请填写名称"); return; }
   const category = $("#f-category").value;
+  const subcategory = SUBCATEGORIES[category] ? $("#f-subcategory").value : "";
   const colors = getChips("#f-colors");
   const seasons = getChips("#f-seasons");
   const occasions = getChips("#f-occasions");
@@ -317,15 +336,15 @@ async function saveClothes() {
     if (state.editingId) {
       const i = state.clothes.findIndex((x) => x.id === state.editingId);
       const prev = state.clothes[i];
-      item = { ...prev, name, category, colors, seasons, occasions, price, purchaseDate, note, photoId };
+      item = { ...prev, name, category, subcategory, colors, seasons, occasions, price, purchaseDate, note, photoId };
       state.clothes[i] = item;
     } else {
-      item = { id: uid(), name, category, colors, seasons, occasions, price, purchaseDate, note, photoId, createdAt: Date.now() };
+      item = { id: uid(), name, category, subcategory, colors, seasons, occasions, price, purchaseDate, note, photoId, createdAt: Date.now() };
       state.clothes.push(item);
     }
     await dbUpsert("clothes", item.id, item);
     closeModal();
-    renderCurrent();
+    renderWardrobe();
   } catch (err) {
     alert("保存失败：" + err.message);
   }
@@ -341,7 +360,7 @@ async function deleteClothes() {
     if (c && c.photoId) await photoRemove(c.photoId).catch(() => {});
     state.clothes = state.clothes.filter((x) => x.id !== id);
     closeModal();
-    renderCurrent();
+    renderWardrobe();
   } catch (err) {
     alert("删除失败：" + err.message);
   }
@@ -506,6 +525,46 @@ function logOutfit(outfitId) {
   })();
 }
 
+/* ================= 统计 ================= */
+function renderStats() {
+  const box = $("#stats-content");
+  const clothes = state.clothes;
+  $("#empty-stats").hidden = clothes.length > 0;
+  if (clothes.length === 0) { box.innerHTML = ""; return; }
+  const wearCount = {};
+  state.logs.forEach((l) => (l.clothingIds || []).forEach((id) => { wearCount[id] = (wearCount[id] || 0) + 1; }));
+  const byCat = {};
+  clothes.forEach((c) => { byCat[c.category] = (byCat[c.category] || 0) + 1; });
+  const neverWorn = clothes.filter((c) => !wearCount[c.id]);
+  const totalSpend = clothes.reduce((s, c) => s + (Number(c.price) || 0), 0);
+  box.innerHTML = `
+    <div class="stats-grid">
+      <div class="stat-card"><h3>总览</h3>
+        <div class="stat-row"><span>衣物总数</span><b>${clothes.length} 件</b></div>
+        <div class="stat-row"><span>搭配套数</span><b>${state.outfits.length} 套</b></div>
+        <div class="stat-row"><span>穿搭记录</span><b>${state.logs.length} 次</b></div>
+        <div class="stat-row"><span>累计花费</span><b>¥${totalSpend.toFixed(0)}</b></div>
+      </div>
+      <div class="stat-card"><h3>分类分布</h3>
+        ${CATEGORIES.map((cat) => {
+          const n = byCat[cat] || 0;
+          const pct = clothes.length ? (n / clothes.length * 100) : 0;
+          return `<div class="stat-row"><span>${cat}</span><span class="bar"><i style="width:${pct}%"></i></span><b>${n}</b></div>`;
+        }).join("")}
+      </div>
+      <div class="stat-card"><h3>闲置（从未穿过）</h3><div class="idle-list">
+        ${neverWorn.length === 0 ? "<p style='color:var(--muted);font-size:13px'>没有闲置，全部穿过 👍</p>" :
+          neverWorn.slice(0, 12).map((c) => `<div class="item"><span>${esc(c.name)}</span><span style="color:var(--muted)">${c.category}</span></div>`).join("") +
+          (neverWorn.length > 12 ? `<div class="item" style="color:var(--muted)">…还有 ${neverWorn.length - 12} 件</div>` : "")}
+      </div></div>
+      <div class="stat-card"><h3>穿着次数 Top</h3><div class="idle-list">
+        ${clothes.filter((c) => wearCount[c.id]).sort((a, b) => wearCount[b.id] - wearCount[a.id]).slice(0, 10)
+          .map((c) => `<div class="item"><span>${esc(c.name)}</span><b>${wearCount[c.id]} 次</b></div>`).join("") ||
+          "<p style='color:var(--muted);font-size:13px'>还没有穿搭记录</p>"}
+      </div></div>
+    </div>`;
+}
+
 /* ================= 备份（云端数据已不丢，备份作额外保险）================= */
 function blobToBase64(blob) {
   return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
@@ -571,9 +630,8 @@ async function boot() {
   initOutfits();
   initLog();
   initBackup();
-  initInsights();
   await loadAll();
-  renderCurrent();
+  renderWardrobe();
 }
 document.addEventListener("DOMContentLoaded", boot);
 
