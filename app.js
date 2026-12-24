@@ -6,6 +6,9 @@ const SUPABASE_URL = "https://kjeqrtpnpxkebbqepmzc.supabase.co";
 const SUPABASE_ANON = "sb_publishable_Odx1NULhDHSM4qFSGKVRww_2iuV9KIM";
 
 const CATEGORIES = ["上装", "下装", "外套", "连衣裙", "鞋", "包", "配饰"];
+const SUBCATEGORIES = {
+  "配饰": ["项链", "戒指", "耳环", "围巾", "帽子", "腰带", "眼镜", "手链", "手套"],
+};
 const COLORS = [
   "黑色", "白色", "灰色", "米色", "棕色", "卡其", "藏青",
   "蓝色", "红色", "粉色", "橙色", "黄色", "绿色", "紫色",
@@ -147,7 +150,7 @@ function clothesCard(c) {
     <div class="thumb"></div>
     <div class="info">
       <div class="name">${esc(c.name)}</div>
-      <div class="meta">${esc(c.category)} · ${(c.seasons || []).join("/") || "—"}</div>
+      <div class="meta">${esc(c.category)}${c.subcategory ? " · " + esc(c.subcategory) : ""} · ${(c.seasons || []).join("/") || "—"}</div>
       <div class="dots"></div>
     </div>`;
   const thumb = div.querySelector(".thumb");
@@ -169,8 +172,23 @@ function esc(s) {
 }
 
 /* ================= 表单弹窗 ================= */
+function updateSubcategoryField(cat, sub) {
+  const subs = SUBCATEGORIES[cat];
+  const field = $("#subcategory-field");
+  if (subs && subs.length) {
+    $("#f-subcategory").innerHTML = '<option value="">（不限）</option>' +
+      subs.map((s) => `<option>${s}</option>`).join("");
+    $("#f-subcategory").value = sub || "";
+    field.hidden = false;
+  } else {
+    $("#f-subcategory").value = "";
+    field.hidden = true;
+  }
+}
 function initModal() {
   $("#f-category").innerHTML = CATEGORIES.map((c) => `<option>${c}</option>`).join("");
+  $("#f-category").addEventListener("change", () =>
+    updateSubcategoryField($("#f-category").value, ""));
   $("#f-colors").innerHTML = COLORS.map((c) =>
     `<span class="chip" data-val="${c}"><span class="swatch" style="background:${COLOR_HEX[c]}"></span>${c}</span>`).join("");
   $("#f-seasons").innerHTML = SEASONS.map((s) => `<span class="chip" data-val="${s}">${s}</span>`).join("");
@@ -261,12 +279,14 @@ function openModal(clothesId) {
   $("#photo-placeholder").style.display = "";
   $("#photo-input").value = "";
   $$(".modal .chip").forEach((c) => c.classList.remove("on"));
+  updateSubcategoryField($("#f-category").value, "");
 
   if (clothesId) {
     const c = state.clothes.find((x) => x.id === clothesId);
     if (c) {
       $("#f-name").value = c.name;
       $("#f-category").value = c.category;
+      updateSubcategoryField(c.category, c.subcategory || "");
       $("#f-price").value = c.price ?? "";
       $("#f-purchase").value = c.purchaseDate ?? "";
       $("#f-note").value = c.note ?? "";
@@ -293,6 +313,7 @@ async function saveClothes() {
   const name = $("#f-name").value.trim();
   if (!name) { alert("请填写名称"); return; }
   const category = $("#f-category").value;
+  const subcategory = SUBCATEGORIES[category] ? $("#f-subcategory").value : "";
   const colors = getChips("#f-colors");
   const seasons = getChips("#f-seasons");
   const occasions = getChips("#f-occasions");
@@ -317,10 +338,10 @@ async function saveClothes() {
     if (state.editingId) {
       const i = state.clothes.findIndex((x) => x.id === state.editingId);
       const prev = state.clothes[i];
-      item = { ...prev, name, category, colors, seasons, occasions, price, purchaseDate, note, photoId };
+      item = { ...prev, name, category, subcategory, colors, seasons, occasions, price, purchaseDate, note, photoId };
       state.clothes[i] = item;
     } else {
-      item = { id: uid(), name, category, colors, seasons, occasions, price, purchaseDate, note, photoId, createdAt: Date.now() };
+      item = { id: uid(), name, category, subcategory, colors, seasons, occasions, price, purchaseDate, note, photoId, createdAt: Date.now() };
       state.clothes.push(item);
     }
     await dbUpsert("clothes", item.id, item);

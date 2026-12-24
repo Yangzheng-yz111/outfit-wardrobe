@@ -1,5 +1,5 @@
 // 我的衣橱 service worker：缓存静态资源，支持离线打开
-const CACHE = "wardrobe-v4";
+const CACHE = "wardrobe-v5";
 const ASSETS = [
   "./",
   "./index.html",
