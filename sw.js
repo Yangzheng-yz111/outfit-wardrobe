@@ -1,7 +1,7 @@
 // Static application and immutable photo previews have separate cache lifetimes.
-const CACHE = "wardrobe-v9";
+const CACHE = "wardrobe-v10";
 const PHOTOS = "wardrobe-photos-v1";
-const ASSETS = ["./", "./index.html", "./style.css", "./app.js", "./weather.js", "./vendor/vue.global.prod.js", "./manifest.json", "./icon-192.png", "./icon-512.png"];
+const ASSETS = ["./", "./index.html", "./style.css?v=10", "./app.js?v=10", "./weather.js?v=10", "./vendor/vue.global.prod.js", "./manifest.json", "./icon-192.png", "./icon-512.png", "./sheep-sticker.png", "./icon-menu-sheep.png", "./icon-filter-sheep.png"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(ASSETS)).then(() => self.skipWaiting()));
