@@ -1,6 +1,6 @@
 /* ===== Outfit Archive — Warm Archive visual system ===== */
 :root {
-  --bg: #EDE7DB;
+  --bg: #E4D9C6;
   --panel: #F6F1E8;
   --panel-alt: #E7DED0;
   --ink: #342F28;
@@ -73,7 +73,7 @@ a { color: var(--accent); }
   justify-content: space-between;
   gap: 16px;
   padding: 0 clamp(14px, 3vw, 34px);
-  background: var(--bg);
+  background: transparent;
   border-bottom: 0;
 }
 .top-left, .top-right { display: flex; align-items: center; gap: clamp(12px, 2vw, 24px); }
@@ -102,10 +102,10 @@ a { color: var(--accent); }
   border: 0;
   background: transparent;
   font-family: var(--serif);
-  font-size: 12px;
+  font-size: 16px;
   letter-spacing: 0.2em;
-  font-weight: 400;
-  color: var(--ink);
+  font-weight: 600;
+  color: #AA333C;
   white-space: nowrap;
   padding: 4px 0;
 }
@@ -113,16 +113,16 @@ a { color: var(--accent); }
   border: 0;
   background: transparent;
   font-family: var(--serif);
-  font-size: 12px;
+  font-size: 16px;
   letter-spacing: 0.2em;
-  font-weight: 400;
-  color: var(--ink);
+  font-weight: 600;
+  color: #3C5227;
   padding: 8px 0;
   display: inline-flex;
   align-items: center;
   gap: 6px;
 }
-.top-link:hover { color: var(--accent-secondary); }
+.top-link:hover { color: #3C5227; opacity: 0.75; }
 .top-icon { padding: 6px; gap: 4px; }
 .top-icon svg { width: 17px; height: 17px; display: block; }
 .top-icon svg circle { fill: var(--bg); }

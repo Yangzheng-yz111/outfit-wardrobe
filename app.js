@@ -668,7 +668,7 @@ const app = createApp({
     applyTheme(dark) {
       document.body.classList.toggle("dark", Boolean(dark));
       const meta = document.querySelector('meta[name="theme-color"]');
-      if (meta) meta.content = dark ? "#080808" : "#EDE7DB";
+      if (meta) meta.content = dark ? "#080808" : "#E4D9C6";
     },
     computeFocusTarget(rect, el) {
       const vw = window.innerWidth;
