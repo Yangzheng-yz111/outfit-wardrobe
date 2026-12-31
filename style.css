@@ -352,12 +352,26 @@ a { color: var(--accent); }
 
 /* ===== Main layout ===== */
 .site-shell {
+  position: relative;
   width: 100%;
   min-height: 100vh;
   transform-origin: top left;
   transition: transform 0.35s cubic-bezier(0.22, 0.72, 0.2, 1);
   will-change: transform;
 }
+.top-sticker {
+  position: absolute;
+  top: -56px;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 1;
+}
+.top-sticker img { height: 44px; width: auto; display: block; }
 .site-main { width: 100%; min-height: calc(100vh - 56px); }
 .view { max-width: 1440px; margin: 0 auto; padding: 30px clamp(14px, 3vw, 34px) 96px; animation: fadeUp 0.28s ease both; }
 .archive-view { padding-top: 10px; }
