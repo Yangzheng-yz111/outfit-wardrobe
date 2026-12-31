@@ -321,7 +321,6 @@ const app = createApp({
           { key: "lookbook", view: "lookbook", label: "画册" },
         ] },
         { key: "events", label: "事件", children: [
-          { key: "events", view: "events", label: "全部事件" },
           { key: "timeline", view: "timeline", label: "时间线" },
         ] },
         { key: "collections", label: "收藏", children: [
@@ -382,11 +381,16 @@ const app = createApp({
           && (!query || [c.name, c.category, c.note, c.material, ...(c.colors || []), ...(c.seasons || []), ...(c.occasions || [])]
             .some((v) => String(v || "").toLowerCase().includes(query)));
       });
+      const uploadedAt = (item) => {
+        const stamp = Number(item.createdAt);
+        if (Number.isFinite(stamp) && stamp > 0) return stamp;
+        const parsed = Date.parse(item.purchaseDate || dateScore(item));
+        return Number.isFinite(parsed) ? parsed : 0;
+      };
       return [...list].sort((a, b) => {
-        if (this.sortMode === "oldest") return dateScore(a).localeCompare(dateScore(b));
         if (this.sortMode === "name") return String(a.name || "").localeCompare(String(b.name || ""), "zh-CN");
         if (this.sortMode === "worn") return (this.wearCounts.get(b.id) || 0) - (this.wearCounts.get(a.id) || 0);
-        return dateScore(b).localeCompare(dateScore(a)) || (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0);
+        return uploadedAt(a) - uploadedAt(b);
       });
     },
     navWidth() { return Math.min(260, Math.round(this.viewportWidth * 0.86)); },
@@ -847,7 +851,11 @@ const app = createApp({
     },
     toggleNav() { this.closeFocusImmediate(); this.navOpen = !this.navOpen; this.filterOpen = false; },
     toggleFilter() { this.closeFocusImmediate(); this.filterOpen = !this.filterOpen; this.navOpen = false; },
-    toggleSection(key) { this.openSections[key] = !this.openSections[key]; },
+    toggleSection(key) {
+      const willOpen = !this.openSections[key];
+      for (const name of Object.keys(this.openSections)) this.openSections[name] = false;
+      this.openSections[key] = willOpen;
+    },
     onShellClick() {
       if (this.filterOpen) this.filterOpen = false;
     },

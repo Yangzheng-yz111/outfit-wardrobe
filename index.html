@@ -63,7 +63,6 @@
                 <p>{{ comment.text }}</p>
               </article>
             </div>
-            <p v-else class="comment-empty">还没有记录，写下你的穿着感受吧。</p>
             <form class="comment-form" @submit.prevent="addComment">
               <textarea v-model="commentText" aria-label="添加记录" placeholder="记录感受、搭配灵感或衣物状态…" rows="3" required></textarea>
               <button type="submit" class="btn-line" :disabled="commentBusy||!commentText.trim()">{{ commentBusy?'保存中…':'添加记录' }}</button>
@@ -199,7 +198,6 @@
             <span v-if="day.felt.length" class="calendar-felt" :title="'手填体感：'+day.felt.map(value=>value+' ℃').join('、')">体感 {{ day.felt[0] }}°<template v-if="day.felt.length>1"> +{{ day.felt.length-1 }}</template></span>
             <span v-if="day.items.length" class="calendar-collage"><garment-photo v-for="item in day.items.slice(0,4)" :key="item.id" :item="item"></garment-photo></span>
             <span v-else-if="day.logs.length" class="calendar-empty">已记录</span>
-            <span v-else class="calendar-add">＋</span>
           </button>
         </div>
         <p class="calendar-help">天气数据来自 <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a>。</p>
@@ -243,12 +241,11 @@
       <section v-else-if="view==='events'||view==='timeline'" class="view events-view" :class="{timeline:view==='timeline'}">
         <header class="view-head">
           <div>
-            <p class="eyebrow">事件 / {{ view==='timeline'?'时间线':'全部事件' }}</p>
-            <h1 class="view-title">{{ view==='timeline'?'时间线':'事件' }}</h1>
+            <p class="eyebrow">事件 / 时间线</p>
+            <h1 class="view-title">时间线</h1>
           </div>
           <div class="view-tools">
             <span class="view-count">{{ logEvents.length }} 条记录</span>
-            <button type="button" class="btn-line" @click="navigate(view==='timeline'?'events':'timeline')">{{ view==='timeline'?'列表':'时间线' }}</button>
           </div>
         </header>
         <div v-if="logEvents.length" class="event-list">
@@ -406,10 +403,12 @@
         <button type="button" class="nav-section-head" :aria-expanded="!!openSections[section.key]" @click="toggleSection(section.key)">
           <span>{{ section.label }}</span><span class="nav-sign" aria-hidden="true">{{ openSections[section.key]?'−':'+' }}</span>
         </button>
-        <div v-show="openSections[section.key]" class="nav-children nav-chips">
-          <button v-for="child in section.children" :key="child.key" type="button" class="nav-child" :class="{active:isChildActive(child)}" @click="navChild(child)">
-            <span>{{ child.label }}</span>
-          </button>
+        <div class="nav-collapse" :class="{open:openSections[section.key]}">
+          <div class="nav-children nav-chips">
+            <button v-for="child in section.children" :key="child.key" type="button" class="nav-child" :class="{active:isChildActive(child)}" @click="navChild(child)">
+              <span>{{ child.label }}</span>
+            </button>
+          </div>
         </div>
       </section>
     </nav>
@@ -487,17 +486,12 @@
   <!-- 全屏图片 -->
   <div v-if="lightbox&&detail" class="lightbox" role="dialog" aria-modal="true" aria-label="衣物大图">
     <div class="lightbox-toolbar">
-      <span class="lb-title">{{ detail.name }}</span>
       <button type="button" class="close" aria-label="关闭大图" @click="lightbox=false">×</button>
     </div>
     <div class="lightbox-stage" @click.self="lightbox=false">
       <div class="lightbox-image" :class="{zoomed:lightboxZoom}" :style="{transformOrigin:zoomX+'% '+zoomY+'%'}" @mousemove="moveZoom" @mouseleave="lightboxZoom=false" @click="toggleZoom">
         <garment-photo :item="detail" full eager></garment-photo>
       </div>
-    </div>
-    <div class="detail-nav lightbox-nav">
-      <button type="button" class="nav-arrow" aria-label="上一件" @click="stepDetail(-1)">←</button>
-      <button type="button" class="nav-arrow" aria-label="下一件" @click="stepDetail(1)">→</button>
     </div>
   </div>
 
