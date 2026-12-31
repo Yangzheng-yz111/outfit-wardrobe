@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Outfit Archive</title>
+  <title>Outfits</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#E4D9C6">
   <link rel="icon" type="image/png" href="icon-192.png">
@@ -21,12 +21,12 @@
   <header class="site-top">
     <div class="top-left">
       <button type="button" class="menu-btn" :class="{open:navOpen}" aria-label="打开档案菜单" :aria-expanded="navOpen" @click="toggleNav">
-        <span></span><span></span>
+        <img src="icon-menu-sheep.png" alt="">
       </button>
-      <button type="button" class="brand-mark" @click="navigate('archive')">OUTFIT ARCHIVE</button>
+      <button type="button" class="brand-mark" @click="navigate('archive')">OUTFITS</button>
     </div>
     <div class="top-right">
-      <button type="button" class="top-link" aria-label="筛选" @click="toggleFilter">FILTER<span v-if="activeFilterCount" class="filter-dot">{{ activeFilterCount }}</span></button>
+      <button type="button" class="top-link" aria-label="筛选" @click="toggleFilter">FILTER<span v-if="activeFilterCount" class="filter-dot">{{ activeFilterCount }}</span><img class="top-sheep" src="icon-filter-sheep.png" alt="" aria-hidden="true"></button>
     </div>
   </header>
 
@@ -243,7 +243,7 @@
       <section v-else-if="view==='events'||view==='timeline'" class="view events-view" :class="{timeline:view==='timeline'}">
         <header class="view-head">
           <div>
-            <p class="eyebrow">事件 / 时间线</p>
+            <p class="eyebrow">记录 / 时间线</p>
             <h1 class="view-title">时间线</h1>
           </div>
           <div class="view-tools">
@@ -270,7 +270,7 @@
           </article>
         </div>
         <div v-else class="empty-archive">
-          <p>还没有穿搭事件记录。每次在日历中记录穿搭和备注，都会出现在这里。</p>
+          <p>还没有穿搭记录。每次在日历中记录穿搭和备注，都会出现在这里。</p>
           <button type="button" class="btn-line" @click="openDay(today)">记录今日穿搭</button>
         </div>
       </section>
@@ -304,8 +304,8 @@
       <section v-else-if="view==='favorites'" class="view collections-view">
         <header class="view-head"><div><p class="eyebrow">收藏 / 最爱</p><h1 class="view-title">最爱</h1></div></header>
         <div class="empty-archive">
-          <p>当前数据还没有收藏标记字段，暂不展示虚构的收藏内容。最常穿着的物件可在“洞察”中查看。</p>
-          <button type="button" class="btn-line" @click="navigate('insights')">查看洞察</button>
+          <p>当前数据还没有收藏标记字段，暂不展示虚构的收藏内容。最常穿着的物件可在“总结”中查看。</p>
+          <button type="button" class="btn-line" @click="navigate('insights')">查看总结</button>
         </div>
       </section>
 
@@ -344,7 +344,7 @@
       <section v-else-if="view==='insights'" class="view insights-view">
         <header class="view-head">
           <div>
-            <p class="eyebrow">洞察 / 概览</p>
+            <p class="eyebrow">总结 / 概览</p>
             <h1 class="view-title">概览</h1>
           </div>
           <div class="view-tools"><span class="view-count">{{ clothes.length }} 件 · {{ logs.length }} 次</span></div>
@@ -416,18 +416,18 @@
     </nav>
     <div class="drawer-utility">
       <button type="button" class="utility-btn" @click="openEditor()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        <img class="utility-icon" src="icon-add-sheep.png" alt="">
         添加衣物
       </button>
       <details class="backup-menu">
         <summary>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h16v12H4zM2 4h20v4H2zM12 10.5v6M9 13.5l3 3 3-3"/></svg>
+          <img class="utility-icon" src="icon-backup-sheep.png" alt="">
           数据备份
         </summary>
         <div class="backup-btns">
           <button type="button" class="utility-btn small" :disabled="backupBusy||optimizingPhotos" @click="exportBackup">导出备份</button>
           <button type="button" class="utility-btn small" :disabled="backupBusy||optimizingPhotos" @click="$refs.importInput.click()">导入备份</button>
-          <button type="button" class="utility-btn small" :disabled="backupBusy||optimizingPhotos||!legacyPhotos.length" @click="optimizeExistingPhotos">{{ optimizingPhotos?'优化中 '+optimizationProgress:legacyPhotos.length?'优化旧照片（'+legacyPhotos.length+'）':'照片已优化' }}</button>
+          <button type="button" class="utility-btn small" :disabled="backupBusy||optimizingPhotos||!legacyPhotos.length" @click="optimizeExistingPhotos">{{ optimizingPhotos?'照片优化中 '+optimizationProgress:'照片优化' }}</button>
           <input type="file" accept="application/json" ref="importInput" hidden @change="importBackup($event.target.files[0]); $event.target.value=''">
         </div>
       </details>

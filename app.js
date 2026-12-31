@@ -320,19 +320,10 @@ const app = createApp({
           { key: "calendar", view: "calendar", label: "日历" },
           { key: "lookbook", view: "lookbook", label: "画册" },
         ] },
-        { key: "events", label: "事件", children: [
+        { key: "events", label: "记录", children: [
           { key: "timeline", view: "timeline", label: "时间线" },
         ] },
-        { key: "collections", label: "收藏", children: [
-          { key: "seasonal", view: "seasonal", label: "季节" },
-          { key: "materials", view: "materials", label: "材质" },
-          { key: "favorites", view: "favorites", label: "最爱" },
-        ] },
-        { key: "journal", label: "日志", children: [
-          { key: "journal", view: "journal", label: "记录" },
-          { key: "maintenance", view: "maintenance", label: "养护" },
-        ] },
-        { key: "insights", label: "洞察", children: [
+        { key: "insights", label: "总结", children: [
           { key: "insights", view: "insights", label: "概览" },
         ] },
       ];

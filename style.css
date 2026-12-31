@@ -76,28 +76,21 @@ a { color: var(--accent); }
   background: transparent;
   border-bottom: 0;
 }
-.top-left, .top-right { display: flex; align-items: center; gap: clamp(12px, 2vw, 24px); }
+.top-left { display: flex; align-items: center; gap: 8px; }
+.top-right { display: flex; align-items: center; gap: clamp(12px, 2vw, 24px); }
 .menu-btn {
-  width: 30px;
-  height: 30px;
+  width: 36px;
+  height: 36px;
   border: 0;
   background: transparent;
   display: flex;
-  flex-direction: column;
+  align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 4px 2px;
+  padding: 0;
+  flex-shrink: 0;
 }
-.menu-btn span {
-  display: block;
-  height: 1px;
-  width: 100%;
-  background: var(--ink);
-  transition: transform 0.28s cubic-bezier(0.22, 0.72, 0.2, 1);
-  transform-origin: center center;
-}
-.menu-btn.open span:first-child { transform: translateY(3.5px) rotate(45deg); }
-.menu-btn.open span:last-child { transform: translateY(-3.5px) rotate(-45deg); }
+.menu-btn img { width: 36px; height: 36px; object-fit: contain; display: block; }
+.menu-btn.open img { opacity: 0.7; }
 .brand-mark {
   border: 0;
   background: transparent;
@@ -120,11 +113,12 @@ a { color: var(--accent); }
   padding: 8px 0;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
 }
 .top-link:hover { color: #3C5227; opacity: 0.75; }
 .top-icon { padding: 6px; gap: 4px; }
 .top-icon svg { width: 17px; height: 17px; display: block; }
+.top-link .top-sheep { width: 36px; height: 36px; object-fit: contain; display: block; flex-shrink: 0; }
 .top-icon svg circle { fill: var(--bg); }
 .filter-dot {
   display: inline-grid;
@@ -290,7 +284,7 @@ a { color: var(--accent); }
   align-items: center;
   gap: 8px;
 }
-.utility-btn svg, .backup-menu summary svg { width: 14px; height: 14px; flex-shrink: 0; display: block; }
+.utility-btn svg, .backup-menu summary svg, .utility-icon { width: 36px; height: 36px; flex-shrink: 0; display: block; object-fit: contain; }
 .utility-btn:hover { border-color: var(--accent); color: var(--accent-secondary); }
 .utility-btn.small { padding: 8px 10px; font-size: 11px; letter-spacing: 0.02em; }
 .backup-menu summary {
@@ -306,7 +300,33 @@ a { color: var(--accent); }
   gap: 8px;
 }
 .backup-menu summary::-webkit-details-marker { display: none; }
-.backup-btns { display: grid; gap: 6px; padding-top: 8px; }
+.backup-btns {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 8px 0 0 10px;
+  padding: 0 0 2px 12px;
+  border-left: 1px solid var(--line);
+  animation: backupOpen 0.24s cubic-bezier(0.22, 0.72, 0.2, 1);
+  overflow: hidden;
+}
+@keyframes backupOpen {
+  from { opacity: 0; max-height: 0; transform: translateY(-4px); }
+  to { opacity: 1; max-height: 180px; transform: translateY(0); }
+}
+.backup-btns .utility-btn {
+  width: auto;
+  border: 0;
+  background: transparent;
+  padding: 2px 0;
+  font-size: 9px;
+  letter-spacing: 0.04em;
+  font-weight: 400;
+  color: var(--muted);
+}
+.backup-btns .utility-btn:hover { border: 0; color: var(--ink); }
+.backup-btns .utility-btn:disabled { opacity: 0.45; }
 
 /* Filter panel */
 .filter-body { flex: 1; overflow-y: auto; padding: 14px 16px 20px; }
@@ -1219,6 +1239,9 @@ body.dark .focus-panel {
   .brand-mark { font-size: 10px; letter-spacing: 0.12em; }
   .top-link { font-size: 13px; letter-spacing: 0.14em; }
   .top-sticker img { height: 34px; }
+  .menu-btn { width: 30px; height: 30px; }
+  .menu-btn img { width: 30px; height: 30px; }
+  .top-link .top-sheep { width: 30px; height: 30px; }
   .top-right { gap: 12px; }
   .view { padding: 20px 14px 110px; }
   .view-head { align-items: flex-start; flex-direction: column; }
@@ -1275,6 +1298,9 @@ body.dark .focus-panel {
   .brand-mark { font-size: 9px; letter-spacing: 0.08em; }
   .top-link { font-size: 12px; letter-spacing: 0.1em; }
   .top-sticker img { height: 30px; }
+  .menu-btn { width: 26px; height: 26px; }
+  .menu-btn img { width: 26px; height: 26px; }
+  .top-link .top-sheep { width: 26px; height: 26px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .view, .drawer, .scrim, .lightbox { animation: none; transition: none; }
