@@ -1216,7 +1216,9 @@ body.dark .focus-panel {
 }
 @media (max-width: 700px) {
   .site-top { padding: 0 14px; }
-  .brand-mark { font-size: 11px; letter-spacing: 0.16em; }
+  .brand-mark { font-size: 10px; letter-spacing: 0.12em; }
+  .top-link { font-size: 13px; letter-spacing: 0.14em; }
+  .top-sticker img { height: 34px; }
   .top-right { gap: 12px; }
   .view { padding: 20px 14px 110px; }
   .view-head { align-items: flex-start; flex-direction: column; }
@@ -1270,7 +1272,9 @@ body.dark .focus-panel {
 @media (max-width: 390px) {
   .obj-grid, .obj-grid.density-S, .obj-grid.density-M { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
   .obj-grid.density-L { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .brand-mark { letter-spacing: 0.12em; }
+  .brand-mark { font-size: 9px; letter-spacing: 0.08em; }
+  .top-link { font-size: 12px; letter-spacing: 0.1em; }
+  .top-sticker img { height: 30px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .view, .drawer, .scrim, .lightbox { animation: none; transition: none; }
