@@ -1,12 +1,12 @@
 {
-  "name": "yzzz之家",
-  "short_name": "yzzz之家",
-  "description": "个人穿搭管理：录入衣服、生成搭配、记录穿搭、利用率统计",
+  "name": "Outfit Archive",
+  "short_name": "Outfit Archive",
+  "description": "A Personal Clothing Archive：记录衣物、日常穿搭与穿着历史",
   "start_url": ".",
   "scope": ".",
   "display": "standalone",
-  "background_color": "#eae7e0",
-  "theme_color": "#596047",
+  "background_color": "#EDE7DB",
+  "theme_color": "#EDE7DB",
   "icons": [
     {
       "src": "icon-192.png",

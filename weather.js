@@ -17,6 +17,7 @@ const Weather = (() => {
   ].map(city=>({timezone:"Asia/Shanghai",region:"中国",...city}));
   const CITY_KEY = "wardrobe-weather-city-v1";
   const CACHE_KEY = "wardrobe-weather-days-v1";
+  const CURRENT_KEY = "wardrobe-weather-current-v1";
   const inflight = new Map();
   const cityValid = city => !!city?.name && Number.isFinite(city.latitude) && Number.isFinite(city.longitude)
     && Math.abs(city.latitude)<=90 && Math.abs(city.longitude)<=180;
@@ -119,6 +120,29 @@ const Weather = (() => {
     inflight.set(id,request);
     try { return await request; } finally { inflight.delete(id); }
   }
+  async function current(city) {
+    if(!cityValid(city)) return null;
+    const cache=loadStored(CURRENT_KEY,{});
+    const id=cityKey(city);
+    const saved=cache&&typeof cache==="object"?cache[id]:null;
+    if(saved&&Number.isFinite(saved.fetchedAt)&&Date.now()-saved.fetchedAt<30*60000) return saved;
+    try {
+      const url=new URL("https://api.open-meteo.com/v1/forecast");
+      url.search=new URLSearchParams({
+        latitude:String(city.latitude),longitude:String(city.longitude),timezone:city.timezone||"auto",
+        current:"temperature_2m,relative_humidity_2m,weather_code",
+      });
+      const data=await jsonRequest(url);
+      const c=data.current;
+      if(!c) return saved||null;
+      const record={temperature:c.temperature_2m,humidity:c.relative_humidity_2m,code:c.weather_code,fetchedAt:Date.now()};
+      if(![record.temperature,record.humidity].every(Number.isFinite)) return saved||null;
+      const next={...(cache&&typeof cache==="object"?cache:{}),[id]:record};
+      const rows=Object.entries(next).sort((a,b)=>(b[1]?.fetchedAt||0)-(a[1]?.fetchedAt||0)).slice(0,50);
+      store(CURRENT_KEY,Object.fromEntries(rows));
+      return record;
+    } catch { return saved||null; }
+  }
   async function range(city,start,end,cache) {
     if(!cityValid(city)) return {records:{},failed:false};
     const today=cityToday(city);
@@ -142,7 +166,7 @@ const Weather = (() => {
       failed:results.some(result=>result.status==="rejected"),
     };
   }
-  return { DEFAULT_CITY,CITIES,cityValid,cityKey,key,loadCity,saveCity,loadCache,saveCache,condition,temperature,range,searchCity,cityToday,shift };
+  return { DEFAULT_CITY,CITIES,cityValid,cityKey,key,loadCity,saveCity,loadCache,saveCache,condition,temperature,current,range,searchCity,cityToday,shift };
 })();
 
 const CityPicker = {

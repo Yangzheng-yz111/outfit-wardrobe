@@ -1,5 +1,5 @@
 // Static application and immutable photo previews have separate cache lifetimes.
-const CACHE = "wardrobe-v7";
+const CACHE = "wardrobe-v8";
 const PHOTOS = "wardrobe-photos-v1";
 const ASSETS = ["./", "./index.html", "./style.css", "./app.js", "./weather.js", "./vendor/vue.global.prod.js", "./manifest.json", "./icon-192.png", "./icon-512.png"];
 
