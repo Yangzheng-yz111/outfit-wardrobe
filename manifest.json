@@ -1,6 +1,6 @@
 {
-  "name": "Outfits",
-  "short_name": "Outfits",
+  "name": "衣橱",
+  "short_name": "衣橱",
   "description": "A Personal Clothing Archive：记录衣物、日常穿搭与穿着历史",
   "start_url": ".",
   "scope": ".",

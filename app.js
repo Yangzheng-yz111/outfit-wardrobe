@@ -842,6 +842,11 @@ const app = createApp({
     },
     toggleNav() { this.closeFocusImmediate(); this.navOpen = !this.navOpen; this.filterOpen = false; },
     toggleFilter() { this.closeFocusImmediate(); this.filterOpen = !this.filterOpen; this.navOpen = false; },
+    onBrandClick() {
+      if (this.navOpen) { this.navOpen = false; return; }
+      this.navigate("archive");
+      this.navOpen = true;
+    },
     toggleSection(key) {
       const willOpen = !this.openSections[key];
       for (const name of Object.keys(this.openSections)) this.openSections[name] = false;

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Outfits</title>
+  <title>衣橱</title>
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#E4D9C6">
   <link rel="icon" type="image/png" href="icon-192.png">
@@ -23,10 +23,10 @@
       <button type="button" class="menu-btn" :class="{open:navOpen}" aria-label="打开档案菜单" :aria-expanded="navOpen" @click="toggleNav">
         <img src="icon-menu-sheep.png" width="36" height="36" alt="">
       </button>
-      <button type="button" class="brand-mark" @click="navigate('archive')">OUTFITS</button>
+      <button type="button" class="brand-mark" @click="onBrandClick">衣橱</button>
     </div>
     <div class="top-right">
-      <button type="button" class="top-link" aria-label="筛选" @click="toggleFilter">FILTER<span v-if="activeFilterCount" class="filter-dot">{{ activeFilterCount }}</span><img class="top-sheep" src="icon-filter-sheep.png" width="36" height="36" alt="" aria-hidden="true"></button>
+      <button type="button" class="top-link" aria-label="筛选" @click="toggleFilter">分类<span v-if="activeFilterCount" class="filter-dot">{{ activeFilterCount }}</span><img class="top-sheep" src="icon-filter-sheep.png" width="36" height="36" alt="" aria-hidden="true"></button>
     </div>
   </header>
 

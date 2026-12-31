@@ -95,9 +95,9 @@ a { color: var(--accent); }
   border: 0;
   background: transparent;
   font-family: var(--serif);
-  font-size: 16px;
+  font-size: 20px;
   letter-spacing: 0.2em;
-  font-weight: 600;
+  font-weight: 700;
   color: #AA333C;
   white-space: nowrap;
   padding: 4px 0;
@@ -106,9 +106,9 @@ a { color: var(--accent); }
   border: 0;
   background: transparent;
   font-family: var(--serif);
-  font-size: 16px;
+  font-size: 20px;
   letter-spacing: 0.2em;
-  font-weight: 600;
+  font-weight: 700;
   color: #3C5227;
   padding: 8px 0;
   display: inline-flex;
@@ -1236,7 +1236,7 @@ body.dark .focus-panel {
 }
 @media (max-width: 700px) {
   .site-top { padding: 0 14px; }
-  .brand-mark { font-size: 10px; letter-spacing: 0.12em; }
+  .brand-mark { font-size: 13px; letter-spacing: 0.14em; }
   .top-link { font-size: 13px; letter-spacing: 0.14em; }
   .top-sticker img { height: 34px; }
   .menu-btn { width: 30px; height: 30px; }
@@ -1295,8 +1295,8 @@ body.dark .focus-panel {
 @media (max-width: 390px) {
   .obj-grid, .obj-grid.density-S, .obj-grid.density-M { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; }
   .obj-grid.density-L { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .brand-mark { font-size: 9px; letter-spacing: 0.08em; }
-  .top-link { font-size: 12px; letter-spacing: 0.1em; }
+  .brand-mark { font-size: 11px; letter-spacing: 0.1em; }
+  .top-link { font-size: 11px; letter-spacing: 0.1em; }
   .top-sticker img { height: 30px; }
   .menu-btn { width: 26px; height: 26px; }
   .menu-btn img { width: 26px; height: 26px; }
