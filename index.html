@@ -30,8 +30,9 @@
     </div>
   </header>
 
-  <div class="site-shell" :style="shellStyle" @click="onShellClick">
   <div class="top-sticker" aria-hidden="true"><img src="sheep-sticker.png" alt=""></div>
+
+  <div class="site-shell" :style="shellStyle" @click="onShellClick">
   <main class="site-main">
     <div v-if="loading" class="load-banner">正在同步衣橱档案…</div>
     <div v-if="loadError" class="load-banner error-banner">{{ loadError }} <button type="button" class="text-link" @click="loadAll">重新加载</button></div>
