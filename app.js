@@ -274,7 +274,7 @@ const app = createApp({
       view: "archive",
       navOpen: false, filterOpen: false, viewportWidth: window.innerWidth,
       openSections: { archive: true, outfits: false, events: false, collections: false, journal: false, insights: false },
-      searchOpen: false, query: "",
+      searchOpen: false, query: "", searchQuery: "",
       selectedCategories: [], selectedSeasons: [], selectedColors: [],
       selectedMaterials: [], selectedYears: [], selectedOccasions: [], selectedStatuses: [],
       sortMode: "newest", viewMode: "grid",
@@ -389,6 +389,11 @@ const app = createApp({
       const width = this.viewportWidth;
       return Math.max(0.2, (width - this.navWidth) / width);
     },
+    bottomNavStyle() {
+      if (this.navOpen) return { left: this.navWidth + "px", right: "0px" };
+      if (this.filterOpen) return { left: "0px", right: this.navWidth + "px" };
+      return {};
+    },
     shellStyle() {
       if (this.navOpen) {
         return {
@@ -403,6 +408,16 @@ const app = createApp({
         };
       }
       return {};
+    },
+    displayedClothes() {
+      if (this.searchOpen && this.searchQuery.trim()) return this.searchResults;
+      return this.filteredClothes;
+    },
+    searchResults() {
+      const q = this.searchQuery.trim().toLowerCase();
+      if (!q) return [];
+      return this.clothes.filter(c => [c.name, c.category, c.note, c.purchaseDate, ...(c.colors || []), ...(c.seasons || []), ...(c.occasions || [])]
+        .some(v => String(v || "").toLowerCase().includes(q)));
     },
     currentCategoryLabel() {
       if (!this.selectedCategories.length) return "";
@@ -749,6 +764,10 @@ const app = createApp({
       if (!event.relatedTarget && this.focusItem) this.scheduleFocusClose();
     },
     onGlobalClick(event) {
+      if (this.searchOpen) {
+        const target = event.target;
+        if (!target?.closest?.(".search-box, .top-sticker, .obj-card")) this.closeSearch();
+      }
       if (!this.focusItem) return;
       if (event.target?.closest?.(".dock, .site-top, .drawer, .modal, .lightbox")) return;
       const target = this.focusTarget;
@@ -786,6 +805,7 @@ const app = createApp({
     },
     closeFocusImmediate() { this.closeFocus(true); },
     activateCard(item, el) {
+      this.closeSearch();
       if (window.matchMedia("(hover: hover)").matches) {
         this.closeFocusImmediate();
         this.openDetail(item);
@@ -842,6 +862,21 @@ const app = createApp({
     },
     toggleNav() { this.closeFocusImmediate(); this.navOpen = !this.navOpen; this.filterOpen = false; },
     toggleFilter() { this.closeFocusImmediate(); this.filterOpen = !this.filterOpen; this.navOpen = false; },
+    toggleSearch() {
+      if (this.searchOpen) { this.closeSearch(); return; }
+      this.closeFocusImmediate();
+      this.view = "archive";
+      this.detailId = null;
+      this.navOpen = false;
+      this.filterOpen = false;
+      this.searchOpen = true;
+      this.searchQuery = "";
+      this.$nextTick(() => this.$refs.searchInput?.focus());
+    },
+    closeSearch() {
+      this.searchOpen = false;
+      this.searchQuery = "";
+    },
     onBrandClick() {
       if (this.navOpen) { this.navOpen = false; return; }
       this.navigate("archive");
@@ -857,6 +892,8 @@ const app = createApp({
     },
     onViewportResize() { this.viewportWidth = window.innerWidth; },
     navigate(view) {
+      this.closeSearch();
+      if (this.editing && !this.saveBusy) { this.editing = false; this.clearPhoto(); }
       this.closeFocusImmediate();
       this.view = view;
       this.navOpen = false;
@@ -933,6 +970,7 @@ const app = createApp({
     outfitName(log) { return this.outfits.find(o => o.id === log.outfitId)?.name || "穿搭记录"; },
     openDetail(item) {
       if (!item) return;
+      this.closeSearch();
       this.closeFocusImmediate();
       if (!this.journalBusy) this.selectedDay = "";
       this.detailId = item.id;
@@ -1282,7 +1320,7 @@ const app = createApp({
         else if(this.selectedDay) this.closeDay();
         else if(this.focusItem) this.closeFocusImmediate();
         else if(this.navOpen || this.filterOpen) { this.navOpen = false; this.filterOpen = false; }
-        else if(this.searchOpen) this.searchOpen = false;
+        else if(this.searchOpen) this.closeSearch();
         else if(this.detail) this.closeDetail();
         return;
       }
